@@ -1,0 +1,6 @@
+build/
+dist/
+*.keystore
+*.jks
+.DS_Store
+Thumbs.db

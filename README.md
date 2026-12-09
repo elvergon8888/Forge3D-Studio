@@ -1,151 +1,94 @@
-# Forge3D Studio
+# Forge3D Studio v2.1 «Plus»
 
-Editor 3D nativo para **Android 10+ (API 29)** con **servidor MCP embebido** para agentes de IA.
+Parche sobre Forge3D Studio v2.0.0: el bytecode original se conserva y se añaden las clases
+`com.forge3d.studio.plus.*` en `classes7.dex`, con dos ganchos mínimos:
 
-Un agente se conecta por HTTP, lista las tools y controla la escena: crea geometría, aplica
-materiales PBR, manipula mallas, mueve la cámara y exporta a glTF 2.0.
+| Gancho | Ubicación | Función |
+|---|---|---|
+| `McpTools.<clinit>` | Después de registrar `ToolsIO` | `ToolsPlus.register()` registra las 19 herramientas nuevas |
+| `FilamentHost.updateRig` | Antes de su único `return-void` | `EnvFx.afterRig(...)` aplica cielo, luces, postproceso y materiales |
 
----
+Si no se llaman las herramientas nuevas, el visor mantiene el comportamiento anterior.
 
-## Estado rápido
+## Herramientas nuevas (19)
 
-| | |
-|---|---|
-| **Endpoint MCP** | `http://127.0.0.1:8080/mcp` |
-| **Token** | `Forge3D-studio` (estático, no rota) |
-| **Protocolo** | MCP Streamable HTTP · JSON-RPC 2.0 · `2025-11-25` |
-| **Tools** | 35 |
-| **APK release** | ~700 KB, sin dependencias externas |
-| **minSdk / targetSdk** | 23 / 35 |
-| **Dependencias runtime** | ninguna (solo `kotlin-stdlib` y APIs del sistema) |
+- **Ambiente:** `ambiente_cielo`, `ambiente_post`, `ambiente_estado`, `luz_crear`, `luz_editar`, `luz_eliminar`, `luz_listar`.
+- **Materiales:** `material_pbr`, `material_pbr_quitar`, `material_pbr_listar`.
+- **Terreno y vegetación:** `terreno_crear`, `terreno_esculpir`, `terreno_erosionar`, `terreno_altura`, `apoyar_en_terreno`, `vegetacion_dispersar`.
+- **Cámara:** `camara_vista`, `camara_recorrido`.
+- **Guía:** `plus_ayuda`.
 
----
+Incluye cielo atmosférico procedural, IBL y sol con sombras; hasta 32 luces dinámicas; niebla,
+bloom, profundidad de campo, viñeta, reflejos, SSAO/GTAO, etalonaje y antialiasing; materiales PBR
+triplanares con 13 texturas procedurales o mapas propios; terreno fractal con erosión y edición;
+vegetación instanciada/fusionada; vistas persistentes y recorridos de cámara con salida PNG.
 
-## Compilación
+## Contenido del repositorio
 
-Requisitos: JDK 17 y Android SDK (platform 35, build-tools 35.0.0).
+- `fuentes/`: las nueve clases Java del paquete `com.forge3d.studio.plus`.
+- `herramientas/build.sh`: compilación completa con JDK 21, `--release 8` y dex2jar 2.4.
+- `herramientas/assemble.py`: ganchos smali idempotentes, empaquetado, alineación y firma v1+v2.
+- `herramientas/verify_apk.py`: CRC, DEX, ganchos, badging, alineación y firma.
+- `base/`: APK sin firmar suministrado con las fuentes, usado como referencia de compilación.
+- `docs/VALIDACION.md`: resultado de la reconstrucción en Termux.
 
-```bash
-# 1. Wrapper incluido (Gradle 8.11.1)
-./gradlew assembleRelease      # APK firmado en app/build/outputs/apk/release/
-./gradlew assembleDebug        # APK de depuración
-./gradlew testDebugUnitTest    # tests unitarios
-```
+La entrega original no incluía el APK v2.0.0 limpio que mencionaba su script, sino el APK v2.1 Plus
+sin firmar. Por ello los scripts actuales usan ese APK como base y eliminan/reaplican de forma
+idempotente los dos ganchos, sin duplicarlos. El código Java se recompila por completo.
 
-La firma de release usa el keystore de `keystore/forge3d.jks` (contraseñas en
-`app/build.gradle.kts`). **En un repositorio público, sustituye ese keystore por uno propio**
-o mueve las credenciales a variables de entorno.
+## Reconstruir en Termux
 
-### Build en CI
-
-`.github/workflows/build-apk.yml` compila debug y release en cada push, corre los tests unitarios
-y publica ambos APK como artefactos. Además verifica la firma y el `minSdk`/`targetSdk` del APK
-generado.
-
----
-
-## Instalación
+Requisitos: OpenJDK 21, Python 3, dex2jar 2.4, `apksigner`, `aapt2`, Android `android.jar` de API 35
+y `kotlin-stdlib.jar`. En Termux, los paquetes principales se instalan con:
 
 ```bash
-adb install -r app/build/outputs/apk/release/app-release.apk
+pkg install openjdk-21 python dex2jar apksigner aapt2 git
+export ANDROID_JAR=/ruta/al/android.jar
+export KOTLIN_STDLIB_JAR=/ruta/al/kotlin-stdlib.jar
+bash herramientas/build.sh
 ```
 
-O copia el APK al teléfono y ábrelo (hay que permitir "instalar apps de orígenes desconocidos").
-
----
-
-## Uso desde un agente (OpenCode, Claude, Termux, Python...)
-
-```json
-{
-  "mcpServers": {
-    "forge3d": {
-      "url": "http://127.0.0.1:8080/mcp",
-      "headers": { "Authorization": "Bearer Forge3D-studio" }
-    }
-  }
-}
-```
-
-Comprobación:
+`ANDROID_JAR` y `KOTLIN_STDLIB_JAR` se detectan automáticamente en ubicaciones habituales de
+Android SDK/Gradle. También se puede usar otra base compatible:
 
 ```bash
-curl -s -H "Authorization: Bearer Forge3D-studio" \
-  -H "Content-Type: application/json" \
-  -X POST http://127.0.0.1:8080/mcp \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+BASE_APK=/ruta/al/base.apk bash herramientas/build.sh
 ```
 
-Detalles completos en [`docs/INTEGRACION_MCP.md`](docs/INTEGRACION_MCP.md).
+Resultados:
 
-### Tools disponibles
-
-| Grupo | Tools |
-|---|---|
-| Escena | `info_servidor` `listar_escena` `objeto_info` `vaciar_escena` |
-| Primitivas | `crear_cubo` `crear_esfera` `crear_cilindro` `crear_plano` `crear_primitiva` |
-| Transformación | `transformar_objeto` `duplicar_objeto` `eliminar_objeto` `seleccionar_objeto` `deseleccionar_todo` |
-| Malla | `malla_weld` `malla_subdividir` `malla_extruir` `malla_bisel` `malla_normales` `malla_estadisticas` `malla_uv` |
-| Materiales | `aplicar_material` `aplicar_textura` |
-| Cámara | `camara_estado` `camara_orbitar` `camara_desplazar` `camara_zoom` `camara_encuadrar` |
-| Proyectos | `listar_proyectos` `guardar_proyecto` `cargar_proyecto` |
-| IO | `exportar_gltf` `importar_modelo` |
-| Seguridad | `token_generar` `token_revocar` |
-| Diagnóstico | `info_memoria` |
-
----
-
-## Estabilidad y memoria
-
-La app está diseñada para no morir bajo presión de memoria:
-
-- **Presupuesto explícito**: 55% del límite de heap, 25% para texturas.
-- **`onTrimMemory` / `onLowMemory`**: liberan cachés, bajan la resolución de render y purgan mallas.
-- **Pooling** de buffers de floats para no fragmentar el heap.
-- **Guardas de OOM**: `OutOfMemoryError` y errores de GPU degradan la calidad en vez de cerrar la app.
-- **Pérdida de contexto GL**: los VBOs se invalidan y se reconstruyen solos.
-- **Calidad adaptativa** según RAM, GPU y formato de compresión soportado (ASTC/ETC2/S3TC).
-
-Detalle en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
-
----
-
-## Estructura
-
-```
-app/src/main/java/com/forge3d/studio/
-├── MainActivity.kt          UI (Views) + onTrimMemory
-├── ViewportView.kt          Superficie GLES2 táctil
-├── engine/                  Núcleo del motor (Kotlin puro, testeable en JVM)
-│   ├── GLRenderer.kt        Shaders PBR, VBOs, pérdida de contexto
-│   ├── Scene.kt             Objetos, límites, refcount
-│   ├── Mesh.kt              Geometría + AABB + UVs
-│   ├── MeshOps.kt           weld / subdividir / extruir / bisel / normales / UVs
-│   ├── Animation.kt         Huesos, clips, skinning LBS
-│   ├── Mat4.kt              Matrices 4x4 propias (sin android.opengl.Matrix)
-│   ├── Material.kt          Material PBR
-│   ├── TextureSet.kt        Texturas y presupuesto de VRAM
-│   ├── Camera3D.kt          Cámara orbital
-│   ├── DeviceCapabilities.kt  Perfil del dispositivo
-│   ├── MemoryManager.kt     Trim, pools, guardas de OOM
-│   ├── Math3D.kt  Primitives.kt
-├── io/                      OBJ/STL/3MF/FBX/glTF, proyectos .m3d.json
-└── mcp/                     McpServer, McpService, McpTools, McpClient, AuthManager
+```text
+dist/Forge3DStudio_v2_1_plus_SIN_FIRMAR.apk
+dist/Forge3DStudio_v2_1_plus_debugfirmado.apk
+dist/SHA256SUMS.txt
 ```
 
----
+El proceso crea `build/debug.keystore` solo si no existe, lo conserva entre compilaciones y no lo
+sube a Git. Para cambiar de clave, borre ese archivo antes de compilar o edite los parámetros de
+`herramientas/assemble.py`. Para una actualización que conserve los datos de otra instalación,
+firme el APK `SIN_FIRMAR` con la misma clave de esa instalación.
 
-## Pruebas
+## Alineación y firma
 
-```bash
-./gradlew testDebugUnitTest
-```
+El APK se alinea **antes** de firmar: entradas sin compresión a 4 bytes y bibliotecas `.so` a 16 KiB.
+Después se firma con los esquemas v1 (JAR) y v2 (APK Signature Scheme v2). Esto corrige la entrega
+original «debugfirmado», que solo tenía firma v1 y no superaba la verificación exigida para target
+SDK 35. La clave generada es de depuración y no pretende coincidir con una clave release anterior.
 
-Tests unitarios sobre la lógica pura del motor (malla y animación). El núcleo `engine/` no
-depende de Android, así que corre en la JVM sin emulador.
+## Limitaciones conocidas
 
----
+- La lógica y la estructura se pueden validar en JVM/Termux, pero la entrega de fuentes original no
+  incluía una prueba visual en dispositivo. La revisión visual en el Samsung A51 sigue siendo
+  recomendable.
+- No hay GI por trazado de rayos ni *god rays* volumétricos reales: la luz global usa IBL procedural
+  y SSAO/GTAO; la niebla es de altura/distancia con dispersión opcional hacia el sol.
+- Los materiales PBR sustituyen el material del objeto (opaco, doble cara); no combinan alfa/emisivo
+  del material original. Las texturas PBR y los efectos no se guardan en `.f3d`; las vistas sí se
+  conservan en `vistas_camara.json`.
+- En un A51 se recomiendan texturas de 512, terreno de resolución ≤257, solo 1–2 luces con sombras
+  y sombras PCF.
 
-## Licencia
+## Historial
 
-MIT. Ver [`LICENSE`](LICENSE).
+La versión GLES2 anterior del repositorio permanece en el historial Git anterior a la migración a
+esta entrega Filament/Plus.
