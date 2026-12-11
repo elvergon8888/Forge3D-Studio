@@ -88,6 +88,16 @@ SDK 35. La clave generada es de depuración y no pretende coincidir con una clav
 - En un A51 se recomiendan texturas de 512, terreno de resolución ≤257, solo 1–2 luces con sombras
   y sombras PCF.
 
+## Carpetas de entregas posteriores
+
+- `plus2/` — Forge3D Studio v2.2 «Plus 2»: 23 herramientas nuevas (arquitectura gótica, decals,
+  agua, rayos de luz, LOD y vegetación ampliada). 42 herramientas en total.
+- `plus3/` — Forge3D Studio v2.3 «Plus 3»: 9 herramientas nuevas (personajes humanos y escenario
+  de cantera). 51 herramientas en total.
+
+Cada carpeta es autocontenida: fuentes, scripts de build adaptados a Termux, APK base de referencia
+y `docs/VALIDACION.md`.
+
 ## Historial
 
 La versión GLES2 anterior del repositorio permanece en el historial Git anterior a la migración a
